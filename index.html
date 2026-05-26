@@ -1,0 +1,2023 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=yes">
+    <title>CPU Batán · Control de Asistencia</title>
+    
+    <link rel="manifest" href="manifest.json">
+    <meta name="theme-color" content="#000000">
+    <meta name="apple-mobile-web-app-capable" content="yes">
+    <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+    <meta name="apple-mobile-web-app-title" content="CPU Batán">
+    <link rel="apple-touch-icon" href="icon-192.png">
+    
+    <link href="https://fonts.googleapis.com/css2?family=Inter:opsz,wght@14..32,300;400;500;600;700&display=swap" rel="stylesheet">
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css">
+    <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.0/dist/chart.umd.min.js"></script>
+    <script src="https://cdn.sheetjs.com/xlsx-0.20.2/package/dist/xlsx.full.min.js"></script>
+    
+    <!-- Firebase SDK -->
+    <script src="https://www.gstatic.com/firebasejs/10.8.0/firebase-app-compat.js"></script>
+    <script src="https://www.gstatic.com/firebasejs/10.8.0/firebase-firestore-compat.js"></script>
+    
+    <style>
+        * { margin: 0; padding: 0; box-sizing: border-box; }
+        body {
+            font-family: 'Inter', sans-serif;
+            color: #e2e8f0;
+            height: 100vh;
+            overflow: hidden;
+            position: relative;
+            background: #000000;
+        }
+        body::before {
+            content: "";
+            position: fixed;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            background-image: url('https://raw.githubusercontent.com/cpubatan2021-afk/asistencia-cpu-batan/main/image%20(1).png');
+            background-repeat: no-repeat;
+            background-position: center center;
+            background-size: contain;
+            opacity: 0.04;
+            pointer-events: none;
+            z-index: 0;
+        }
+        body::after {
+            content: "";
+            position: fixed;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            background: radial-gradient(circle at 20% 30%, rgba(0,0,0,0.2), rgba(0,0,0,0.6));
+            pointer-events: none;
+            z-index: 0;
+        }
+        .app { display: flex; height: 100vh; position: relative; z-index: 1; }
+        .sidebar {
+            width: 280px;
+            background: rgba(10, 10, 10, 0.95);
+            backdrop-filter: blur(12px);
+            border-right: 1px solid rgba(59, 130, 246, 0.5);
+            transition: transform 0.3s ease;
+            position: fixed;
+            height: 100vh;
+            z-index: 200;
+            display: flex;
+            flex-direction: column;
+            overflow-y: auto;
+            transform: translateX(0);
+        }
+        .sidebar.closed { transform: translateX(-100%); }
+        .main {
+            flex: 1;
+            margin-left: 280px;
+            padding: 0.8rem;
+            overflow-y: auto;
+            height: 100vh;
+            transition: margin-left 0.3s ease;
+        }
+        .sidebar.closed ~ .main { margin-left: 0; }
+        .top-bar {
+            background: rgba(0, 0, 0, 0.85);
+            backdrop-filter: blur(12px);
+            border-radius: 1rem;
+            padding: 0.5rem 1rem;
+            margin-bottom: 0.8rem;
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            border: 1px solid rgba(59, 130, 246, 0.5);
+            box-shadow: 0 4px 15px rgba(0,0,0,0.5);
+        }
+        .top-bar-left {
+            display: flex;
+            align-items: center;
+            gap: 0.8rem;
+        }
+        .hamburger {
+            background: rgba(59, 130, 246, 0.2);
+            border: none;
+            color: white;
+            font-size: 1.3rem;
+            cursor: pointer;
+            display: block;
+            padding: 0.3rem 0.6rem;
+            border-radius: 0.5rem;
+            transition: all 0.2s;
+        }
+        .hamburger:hover { background: #3b82f6; transform: scale(1.05); }
+        .top-bar-logo {
+            display: flex;
+            align-items: center;
+            gap: 0.5rem;
+            cursor: pointer;
+            user-select: none;
+        }
+        .top-bar-logo img { height: 28px; width: auto; pointer-events: none; }
+        .top-bar-logo span { font-size: 0.9rem; font-weight: 700; color: #60a5fa; }
+        .top-bar-title {
+            font-size: 0.9rem;
+            font-weight: 500;
+            color: #cbd5e1;
+            border-left: 1px solid #3b82f6;
+            padding-left: 0.8rem;
+        }
+        .sync-status {
+            display: flex;
+            align-items: center;
+            gap: 0.6rem;
+            background: rgba(0,0,0,0.6);
+            padding: 0.3rem 0.8rem;
+            border-radius: 2rem;
+            font-size: 0.75rem;
+            border: 1px solid rgba(59, 130, 246, 0.6);
+            backdrop-filter: blur(4px);
+        }
+        .status-icon { font-size: 0.9rem; }
+        .status-text { font-weight: 500; }
+        .status-time { font-size: 0.65rem; color: #94a3b8; }
+        .card {
+            background: rgba(10, 10, 10, 0.85);
+            backdrop-filter: blur(8px);
+            border-radius: 1rem;
+            padding: 0.8rem;
+            margin-bottom: 0.8rem;
+            border: 1px solid rgba(59, 130, 246, 0.3);
+            transition: transform 0.2s, border-color 0.2s;
+        }
+        .card:hover { border-color: #3b82f6; transform: translateY(-2px); }
+        .card-title {
+            font-size: 1rem;
+            font-weight: 700;
+            margin-bottom: 0.6rem;
+            color: #60a5fa;
+            display: inline-flex;
+            align-items: center;
+            gap: 0.5rem;
+        }
+        .table-wrapper {
+            overflow-x: auto;
+            max-height: 450px;
+            overflow-y: auto;
+            border-radius: 0.75rem;
+        }
+        .table-wrapper table {
+            width: 100%;
+            border-collapse: collapse;
+            font-size: 0.75rem;
+        }
+        .table-wrapper th {
+            background: #0a0a0a;
+            color: #60a5fa;
+            font-weight: 600;
+            padding: 0.6rem 0.5rem;
+            position: sticky;
+            top: 0;
+            white-space: nowrap;
+            border-bottom: 1px solid #3b82f6;
+        }
+        .table-wrapper td {
+            padding: 0.4rem 0.5rem;
+            border-bottom: 1px solid #1a1a1a;
+            border-right: 1px solid #1a1a1a;
+            white-space: normal;
+            word-break: break-word;
+        }
+        .table-wrapper tr:nth-child(even) { background-color: rgba(59, 130, 246, 0.05); }
+        .table-wrapper tr:hover { background-color: rgba(59, 130, 246, 0.12); }
+        .table-wrapper th:first-child, .table-wrapper td:first-child {
+            min-width: 130px;
+            max-width: 180px;
+        }
+        .table-wrapper th:nth-child(2), .table-wrapper td:nth-child(2),
+        .table-wrapper th:nth-child(3), .table-wrapper td:nth-child(3) {
+            min-width: 70px;
+            max-width: 90px;
+        }
+        .table-wrapper td input[type="checkbox"] {
+            transform: scale(1.1);
+            accent-color: #3b82f6;
+            cursor: pointer;
+        }
+        .table-wrapper td textarea {
+            width: 100px;
+            min-height: 40px;
+            font-size: 0.7rem;
+            padding: 0.2rem;
+            background: #0a0a0a;
+            border: 1px solid #3b82f6;
+            border-radius: 0.4rem;
+            color: white;
+        }
+        .btn-sm {
+            background: #1a1a1a;
+            border: 1px solid #3b82f6;
+            padding: 0.2rem 0.4rem;
+            border-radius: 0.4rem;
+            color: white;
+            font-size: 0.7rem;
+            cursor: pointer;
+            transition: all 0.2s;
+            margin: 0 2px;
+        }
+        .btn-sm:hover { background: #3b82f6; transform: scale(1.05); }
+        .btn {
+            background: #3b82f6;
+            border: none;
+            padding: 0.5rem;
+            border-radius: 0.75rem;
+            color: white;
+            font-weight: 600;
+            cursor: pointer;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            gap: 0.5rem;
+            width: 100%;
+            font-size: 0.8rem;
+            transition: all 0.2s;
+            box-shadow: 0 2px 5px rgba(0,0,0,0.3);
+        }
+        .btn:hover { background: #2563eb; transform: translateY(-2px); box-shadow: 0 4px 12px rgba(59,130,246,0.4); }
+        .btn-success { background: #2563eb; }
+        .btn-warning { background: #f59e0b; color: black; }
+        .btn-danger { background: #ef4444; }
+        .sidebar-header {
+            padding: 1rem;
+            border-bottom: 1px solid rgba(59, 130, 246, 0.4);
+            display: flex;
+            align-items: center;
+            justify-content: center;
+        }
+        .logo-area {
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            gap: 0.3rem;
+            text-align: center;
+        }
+        .logo-area img { height: 60px; width: auto; max-width: 100%; }
+        .logo-area h2 { font-size: 0.9rem; color: #60a5fa; margin-top: 0.2rem; }
+        .sidebar-content {
+            flex: 1;
+            padding: 1rem;
+            display: flex;
+            flex-direction: column;
+            gap: 0.8rem;
+        }
+        .materia-list {
+            display: flex;
+            flex-direction: column;
+            gap: 0.4rem;
+            max-height: 280px;
+            overflow-y: auto;
+        }
+        .materia-item {
+            background: rgba(26, 26, 26, 0.8);
+            border-radius: 0.75rem;
+            padding: 0.5rem;
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            cursor: pointer;
+            font-size: 0.85rem;
+            transition: all 0.2s;
+            border-left: 3px solid transparent;
+        }
+        .materia-item.active {
+            background: #3b82f6;
+            border-left-color: #60a5fa;
+            box-shadow: 0 2px 8px rgba(59,130,246,0.3);
+        }
+        .materia-item:hover { background: rgba(59, 130, 246, 0.4); transform: translateX(3px); }
+        .materia-actions button {
+            background: none;
+            border: none;
+            cursor: pointer;
+            font-size: 0.7rem;
+            color: #cbd5e1;
+        }
+        .delete-materia { color: #f87171 !important; }
+        .edit-materia { color: #fbbf24 !important; }
+        .modal {
+            display: none;
+            position: fixed;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            background: rgba(0,0,0,0.95);
+            backdrop-filter: blur(8px);
+            z-index: 1000;
+            align-items: center;
+            justify-content: center;
+        }
+        .modal.active { display: flex; }
+        .modal-content {
+            background: #0a0a0a;
+            border-radius: 1rem;
+            max-width: 700px;
+            width: 90%;
+            padding: 1.5rem;
+            border: 1px solid #3b82f6;
+            box-shadow: 0 10px 25px rgba(0,0,0,0.8);
+            max-height: 80vh;
+            overflow-y: auto;
+        }
+        .duplicado-grupo {
+            background: #1a1a1a;
+            border-radius: 0.75rem;
+            padding: 0.8rem;
+            margin-bottom: 1rem;
+            border-left: 4px solid #f59e0b;
+        }
+        .duplicado-grupo h4 { color: #f59e0b; margin-bottom: 0.5rem; font-size: 0.9rem; }
+        .duplicado-lista { list-style: none; margin: 0.5rem 0; }
+        .duplicado-lista li { padding: 0.3rem 0; border-bottom: 1px solid #2a2a2a; font-size: 0.8rem; }
+        .btn-eliminar-grupo {
+            background: #ef4444;
+            border: none;
+            padding: 0.3rem 0.6rem;
+            border-radius: 0.5rem;
+            color: white;
+            font-size: 0.7rem;
+            cursor: pointer;
+            margin-top: 0.5rem;
+            transition: all 0.2s;
+        }
+        .btn-eliminar-grupo:hover { background: #dc2626; transform: scale(1.02); }
+        .flex-row {
+            display: flex;
+            flex-wrap: wrap;
+            gap: 0.5rem;
+            margin-bottom: 0.6rem;
+            align-items: flex-end;
+        }
+        input, select, textarea {
+            background: #0a0a0a;
+            border: 1px solid #3b82f6;
+            padding: 0.5rem;
+            border-radius: 0.5rem;
+            color: white;
+            flex: 1;
+            font-size: 0.8rem;
+            outline: none;
+            transition: all 0.2s;
+        }
+        input:focus, select:focus, textarea:focus {
+            border-color: #60a5fa;
+            box-shadow: 0 0 0 2px rgba(96, 165, 250, 0.3);
+        }
+        .help-text { font-size: 0.7rem; color: #94a3b8; margin-top: 0.2rem; }
+        .toast {
+            position: fixed;
+            bottom: 20px;
+            right: 20px;
+            background: #3b82f6;
+            color: white;
+            padding: 0.5rem 1rem;
+            border-radius: 2rem;
+            z-index: 1000;
+            font-size: 0.8rem;
+            box-shadow: 0 2px 10px rgba(0,0,0,0.5);
+        }
+        .stat-badge {
+            background: #0a0a0a;
+            border-radius: 2rem;
+            padding: 0.2rem 0.6rem;
+            font-size: 0.7rem;
+            font-weight: normal;
+            margin-left: 0.5rem;
+            color: #60a5fa;
+            border: 1px solid #3b82f6;
+        }
+        .app-footer {
+            margin-top: auto;
+            border-top: 1px solid #1a1a1a;
+            padding-top: 0.5rem;
+            font-size: 0.65rem;
+            color: #64748b;
+            text-align: center;
+        }
+        @media (max-width: 768px) {
+            .top-bar-title { display: none; }
+            .sync-status { font-size: 0.7rem; padding: 0.2rem 0.5rem; }
+            .status-text { display: none; }
+            .table-wrapper th, .table-wrapper td {
+                padding: 0.3rem 0.3rem !important;
+            }
+            .btn-sm {
+                padding: 0.15rem 0.3rem;
+                font-size: 0.6rem;
+            }
+            .logo-area img { height: 45px; }
+            .modal-content { max-width: 95%; padding: 1rem; }
+        }
+    </style>
+</head>
+<body>
+<div class="app">
+    <div class="sidebar" id="sidebar">
+        <div class="sidebar-header">
+            <div class="logo-area">
+                <img src="https://raw.githubusercontent.com/cpubatan2021-afk/asistencia-cpu-batan/main/image%20(1).png" alt="CPU Batán">
+                <h2>CPU Batán</h2>
+            </div>
+        </div>
+        <div class="sidebar-content">
+            <div id="materiasList" class="materia-list"></div>
+            <button id="btnNuevaMateria" class="btn"><i class="fas fa-plus"></i> Nueva Materia</button>
+            <button id="btnMatricular" class="btn"><i class="fas fa-user-plus"></i> Matricular Alumno</button>
+            <button id="btnExportarExcel" class="btn btn-success"><i class="fas fa-file-excel"></i> Exportar Excel</button>
+            <button id="btnImportarExcel" class="btn btn-warning"><i class="fas fa-upload"></i> Importar Excel</button>
+            <button id="btnSyncNow" class="btn"><i class="fas fa-sync-alt"></i> Sincronizar ahora</button>
+            <button id="btnResetear" class="btn btn-danger"><i class="fas fa-trash-alt"></i> Limpiar todo (solo local)</button>
+            <button id="btnLogoutAdmin" class="btn" style="background:#f59e0b; color:black; display:none;"><i class="fas fa-sign-out-alt"></i> Salir modo admin</button>
+            <input type="file" id="fileExcel" style="display:none" accept=".xlsx, .xls">
+            <div class="help-text" style="text-align:center;">Auto-sync con cambios (debounce 3s)</div>
+            <div class="app-footer">
+                <i class="fas fa-code"></i> v1.0.0 | Desarrollado por <strong>La Clave Argentina</strong>
+            </div>
+        </div>
+    </div>
+
+    <div class="main" id="main">
+        <div class="top-bar">
+            <div class="top-bar-left">
+                <button class="hamburger" id="hamburgerBtn"><i class="fas fa-bars"></i></button>
+                <div class="top-bar-logo" id="adminToggleArea">
+                    <img src="https://raw.githubusercontent.com/cpubatan2021-afk/asistencia-cpu-batan/main/image%20(1).png" alt="CPU Batán">
+                    <span>CPU Batán</span>
+                </div>
+                <div class="top-bar-title">Control de Asistencia</div>
+            </div>
+            <div class="sync-status" id="syncStatus">
+                <i class="fas fa-cloud-upload-alt status-icon" id="statusIcon"></i>
+                <span class="status-text" id="statusText">Sincronizado</span>
+                <span class="status-time" id="statusTime">última sincronización: --:--</span>
+            </div>
+            <div class="clock" id="clock"></div>
+        </div>
+
+        <div id="formMatricula" class="card" style="display:none;">
+            <div class="card-title"><i class="fas fa-user-plus"></i> Matricular nuevo alumno en <span id="materiaActualMatricula"></span></div>
+            <div class="flex-row">
+                <input type="text" id="alumnoApellido" placeholder="Apellido *">
+                <input type="text" id="alumnoNombre" placeholder="Nombre *">
+                <input type="text" id="alumnoDNI" placeholder="DNI (opcional)">
+                <input type="text" id="alumnoPabellon" placeholder="Pabellón *">
+            </div>
+            <div class="flex-row">
+                <input type="date" id="alumnoFechaIngreso" placeholder="Fecha inscripción">
+                <input type="date" id="alumnoFechaVencimiento" placeholder="Fecha vencimiento carnet">
+                <button id="guardarAlumno" class="btn-success btn-sm">Guardar</button>
+            </div>
+        </div>
+
+        <div id="fechasSection" class="card" style="display:none;">
+            <div class="card-title"><i class="fas fa-calendar-alt"></i> Fechas de clase <span id="materiaSeleccionada"></span></div>
+            <div class="flex-row">
+                <input type="text" id="nuevaFecha" placeholder="Ej: 2026-04-15">
+                <button id="agregarFechaBtn" class="btn btn-sm">Agregar</button>
+                <button id="eliminarFechaBtn" class="btn-danger btn-sm">Eliminar</button>
+            </div>
+            <div id="listaFechas" style="display: flex; flex-wrap: wrap; gap: 0.4rem;"></div>
+        </div>
+
+        <div id="asistenciaSection" class="card" style="display:none;">
+            <div class="card-title">
+                <i class="fas fa-check-double"></i> Asistencia
+                <span id="contadorAlumnosMateria" class="stat-badge"></span>
+                <div style="margin-left: auto; display: flex; gap: 0.4rem;">
+                    <input type="text" id="searchAlumno" class="search-box" placeholder="🔍 Buscar...">
+                    <select id="orderAsistencia" class="order-select">
+                        <option value="apellido_asc">Apellido (A-Z)</option>
+                        <option value="apellido_desc">Apellido (Z-A)</option>
+                        <option value="nombre_asc">Nombre (A-Z)</option>
+                        <option value="nombre_desc">Nombre (Z-A)</option>
+                        <option value="pabellon">Pabellón</option>
+                        <option value="dni">DNI</option>
+                    </select>
+                </div>
+            </div>
+            <div id="tablaAsistencia" class="table-wrapper"></div>
+        </div>
+
+        <div id="listaGeneralSection" class="card">
+            <div class="card-title">
+                <i class="fas fa-users"></i> Matrícula completa
+                <span id="contadorAlumnosTotal" class="stat-badge"></span>
+                <div style="margin-left: auto; display: flex; gap: 0.4rem;">
+                    <button id="btnBuscarDuplicados" class="btn-sm btn-warning" style="background:#f59e0b; color:black;"><i class="fas fa-search"></i> Buscar duplicados</button>
+                    <button id="btnAgregarAlumnoGlobal" class="btn-sm btn-success"><i class="fas fa-plus"></i> Agregar Alumno</button>
+                </div>
+                <div style="display: flex; gap: 0.4rem; margin-top: 0.5rem; width: 100%;">
+                    <input type="text" id="searchGeneral" class="search-box" placeholder="🔍 Buscar...">
+                    <select id="orderGeneral" class="order-select">
+                        <option value="apellido_asc">Apellido (A-Z)</option>
+                        <option value="apellido_desc">Apellido (Z-A)</option>
+                        <option value="nombre_asc">Nombre (A-Z)</option>
+                        <option value="nombre_desc">Nombre (Z-A)</option>
+                        <option value="pabellon">Pabellón</option>
+                        <option value="dni">DNI</option>
+                    </select>
+                </div>
+            </div>
+            <div id="tablaGeneral" class="table-wrapper"></div>
+        </div>
+
+        <div class="card">
+            <div class="card-title"><i class="fas fa-chart-line"></i> Estadísticas</div>
+            <div class="flex-row">
+                <select id="estMateria"></select>
+                <button id="generarEstadisticasBtn" class="btn-sm">Generar</button>
+            </div>
+            <div id="estadisticasResumen"></div>
+            <canvas id="graficoAsistencia" style="max-height: 200px; margin-top: 0.8rem;"></canvas>
+        </div>
+
+        <div class="card">
+            <div class="card-title">
+                <i class="fas fa-briefcase"></i> Trabajadores de CPU Batán
+                <span id="contadorTrabajadores" class="stat-badge"></span>
+                <button id="btnAgregarTrabajador" class="btn-sm btn-success" style="margin-left:auto;"><i class="fas fa-plus"></i> Agregar</button>
+            </div>
+            <div id="tablaTrabajadores" class="table-wrapper"></div>
+        </div>
+    </div>
+</div>
+
+<div id="modalNuevaMateria" class="modal">
+    <div class="modal-content">
+        <div class="modal-header">
+            <h3 id="modalMateriaTitle">Nueva Materia</h3>
+            <button id="closeModalBtn" style="background:none; border:none; color:#94a3b8; font-size:1.2rem; cursor:pointer;">&times;</button>
+        </div>
+        <input type="hidden" id="editMateriaId" value="">
+        <div class="flex-row">
+            <input type="text" id="nuevaMateriaNombre" placeholder="Nombre de la materia *">
+        </div>
+        <div>
+            <label>Días de clase:</label>
+            <div class="checkbox-group" id="diasCheckboxGroup">
+                <label><input type="checkbox" value="Lunes"> Lunes</label>
+                <label><input type="checkbox" value="Martes"> Martes</label>
+                <label><input type="checkbox" value="Miércoles"> Miércoles</label>
+                <label><input type="checkbox" value="Jueves"> Jueves</label>
+                <label><input type="checkbox" value="Viernes"> Viernes</label>
+            </div>
+        </div>
+        <div class="flex-row">
+            <input type="time" id="nuevaMateriaHoraInicio" placeholder="Hora inicio">
+            <input type="time" id="nuevaMateriaHoraFin" placeholder="Hora fin">
+        </div>
+        <div class="flex-row">
+            <button id="confirmarNuevaMateria" class="btn-success btn-sm">Guardar Materia</button>
+            <button id="cancelarNuevaMateria" class="btn-danger btn-sm">Cancelar</button>
+        </div>
+    </div>
+</div>
+
+<div id="modalAgregarAlumnoGlobal" class="modal">
+    <div class="modal-content">
+        <div class="modal-header">
+            <h3>Agregar Alumno a la Matrícula</h3>
+            <button id="closeAgregarAlumnoModalBtn" style="background:none; border:none; color:#94a3b8; font-size:1.2rem; cursor:pointer;">&times;</button>
+        </div>
+        <div class="flex-row">
+            <input type="text" id="globalAlumnoApellido" placeholder="Apellido *">
+            <input type="text" id="globalAlumnoNombre" placeholder="Nombre *">
+        </div>
+        <div class="flex-row">
+            <input type="text" id="globalAlumnoDNI" placeholder="DNI (opcional)">
+            <input type="text" id="globalAlumnoPabellon" placeholder="Pabellón">
+        </div>
+        <div class="flex-row">
+            <input type="date" id="globalAlumnoFechaIngreso" placeholder="Fecha inscripción">
+            <input type="date" id="globalAlumnoFechaVencimiento" placeholder="Fecha vencimiento carnet">
+        </div>
+        <div class="flex-row">
+            <button id="guardarAlumnoGlobalBtn" class="btn-success btn-sm">Guardar Alumno</button>
+            <button id="cancelarAlumnoGlobalBtn" class="btn-danger btn-sm">Cancelar</button>
+        </div>
+    </div>
+</div>
+
+<div id="modalAsignarAMateria" class="modal">
+    <div class="modal-content">
+        <div class="modal-header">
+            <h3>Asignar alumno a materia</h3>
+            <button id="closeAsignarModalBtn" style="background:none; border:none; color:#94a3b8; font-size:1.2rem; cursor:pointer;">&times;</button>
+        </div>
+        <p>Alumno: <strong id="asignarAlumnoNombre"></strong></p>
+        <div class="flex-row">
+            <select id="selectMateriaAsignar" style="flex:1">
+                <option value="">-- Seleccione una materia --</option>
+            </select>
+            <button id="confirmarAsignarBtn" class="btn-success btn-sm">Asignar</button>
+        </div>
+        <div class="help-text">El alumno se agregará a la materia seleccionada (si no está ya).</div>
+    </div>
+</div>
+
+<div id="modalTrabajador" class="modal">
+    <div class="modal-content">
+        <div class="modal-header">
+            <h3 id="modalTrabajadorTitle">Agregar Trabajador</h3>
+            <button id="closeTrabajadorModalBtn" style="background:none; border:none; color:#94a3b8; font-size:1.2rem; cursor:pointer;">&times;</button>
+        </div>
+        <input type="hidden" id="editTrabajadorId" value="">
+        <div class="flex-row">
+            <input type="text" id="trabajadorApellido" placeholder="Apellido *">
+            <input type="text" id="trabajadorNombre" placeholder="Nombre *">
+        </div>
+        <div class="flex-row">
+            <input type="text" id="trabajadorDNI" placeholder="DNI">
+        </div>
+        <div class="flex-row">
+            <input type="text" id="trabajadorPabellon" placeholder="Pabellón">
+        </div>
+        <div class="flex-row">
+            <input type="text" id="trabajadorPuesto" placeholder="Puesto">
+        </div>
+        <div class="flex-row">
+            <input type="date" id="trabajadorVencimientoCarnet" placeholder="Fecha de vencimiento del carnet">
+            <label for="trabajadorVencimientoCarnet" style="flex:0 0 auto; font-size:0.75rem; color:#94a3b8;">Vencimiento del carnet</label>
+        </div>
+        <div class="flex-row">
+            <button id="guardarTrabajadorBtn" class="btn-success btn-sm">Guardar</button>
+            <button id="cancelarTrabajadorBtn" class="btn-danger btn-sm">Cancelar</button>
+        </div>
+    </div>
+</div>
+
+<div id="modalDuplicados" class="modal">
+    <div class="modal-content">
+        <div class="modal-header">
+            <h3>Alumnos duplicados en la matrícula</h3>
+            <button id="closeDuplicadosModalBtn" style="background:none; border:none; color:#94a3b8; font-size:1.2rem; cursor:pointer;">&times;</button>
+        </div>
+        <div id="duplicadosLista" style="max-height: 60vh; overflow-y: auto;">
+            <p class="help-text">Cargando...</p>
+        </div>
+        <div class="flex-row" style="margin-top: 1rem;">
+            <button id="cerrarDuplicadosBtn" class="btn-sm btn-danger">Cerrar</button>
+        </div>
+    </div>
+</div>
+
+<script>
+    // ==================== CONFIGURACIÓN DE FIREBASE ====================
+    const firebaseConfig = {
+        apiKey: "AIzaSyDY2qrORU36UAKysCLaC_J7ao2k5dtuMqY",
+        authDomain: "asistencia-cpu.firebaseapp.com",
+        projectId: "asistencia-cpu",
+        storageBucket: "asistencia-cpu.firebasestorage.app",
+        messagingSenderId: "420438622677",
+        appId: "1:420438622677:web:a59bc8e91a8871fcb03d5c",
+        measurementId: "G-4TP7ET5VX4"
+    };
+
+    firebase.initializeApp(firebaseConfig);
+    const db = firebase.firestore();
+
+    let globalData = { materias: [], alumnos: [], trabajadores: [] };
+    let currentMateriaId = null;
+    let chartInstance = null;
+    let hayCambios = false;
+    let currentOrdenAsistencia = "apellido_asc";
+    let currentOrdenGeneral = "apellido_asc";
+    let searchAsistencia = "";
+    let searchGeneral = "";
+    let adminMode = false;
+    let clickCount = 0;
+    let clickTimer = null;
+    let syncInProgress = false;
+    let lastSyncTime = null;
+    let debounceTimer = null;
+    const DEBOUNCE_DELAY = 3000;
+
+    const statusIcon = document.getElementById('statusIcon');
+    const statusText = document.getElementById('statusText');
+    const statusTime = document.getElementById('statusTime');
+
+    function updateSyncStatus(success = true, syncing = false) {
+        if (syncing) {
+            statusIcon.className = "fas fa-sync-alt fa-spin status-icon";
+            statusText.innerText = "Sincronizando...";
+            statusTime.innerText = "enviando datos...";
+            return;
+        }
+        if (success) {
+            statusIcon.className = "fas fa-check-circle status-icon";
+            statusIcon.style.color = "#3b82f6";
+            statusText.innerText = "Conectado";
+            if (lastSyncTime) {
+                const formatted = lastSyncTime.toLocaleTimeString([], { hour: '2-digit', minute:'2-digit', second:'2-digit' });
+                statusTime.innerText = `última sincronización: ${formatted}`;
+            } else {
+                statusTime.innerText = "última sincronización: --:--";
+            }
+        } else {
+            statusIcon.className = "fas fa-exclamation-triangle status-icon";
+            statusIcon.style.color = "#f87171";
+            statusText.innerText = "Error de conexión";
+            statusTime.innerText = "reintentando...";
+        }
+    }
+
+    // ==================== FIRESTORE FUNCTIONS ====================
+    async function guardarEnFirestore() {
+        if (!hayCambios || syncInProgress || !adminMode) return;
+        syncInProgress = true;
+        updateSyncStatus(true, true);
+        try {
+            await db.collection('datos').doc('principal').set({
+                materias: globalData.materias,
+                alumnos: globalData.alumnos,
+                trabajadores: globalData.trabajadores,
+                ultimaActualizacion: new Date().toISOString()
+            });
+            mostrarToast("✅ Sincronizado con Firebase");
+            hayCambios = false;
+            lastSyncTime = new Date();
+            updateSyncStatus(true, false);
+        } catch(e) {
+            console.error(e);
+            mostrarToast("❌ Error al guardar en Firebase: " + e.message, true);
+            updateSyncStatus(false, false);
+        } finally {
+            syncInProgress = false;
+        }
+    }
+
+    function programarGuardado() {
+        if (!adminMode) return;
+        if (debounceTimer) clearTimeout(debounceTimer);
+        debounceTimer = setTimeout(() => {
+            if (hayCambios && !syncInProgress) {
+                guardarEnFirestore();
+            }
+        }, DEBOUNCE_DELAY);
+    }
+
+    async function cargarDesdeFirestore() {
+        if (syncInProgress) return false;
+        syncInProgress = true;
+        updateSyncStatus(true, true);
+        try {
+            const docRef = await db.collection('datos').doc('principal').get();
+            if (docRef.exists) {
+                const data = docRef.data();
+                globalData = { 
+                    materias: data.materias || [], 
+                    alumnos: data.alumnos || [],
+                    trabajadores: data.trabajadores || []
+                };
+                localStorage.setItem('cpu_data', JSON.stringify(globalData));
+                mostrarToast("✅ Datos cargados desde Firebase");
+                lastSyncTime = new Date();
+                updateSyncStatus(true, false);
+                hayCambios = false;
+                return true;
+            } else {
+                const local = localStorage.getItem('cpu_data');
+                if (local) {
+                    globalData = JSON.parse(local);
+                    mostrarToast("📁 Usando datos locales (Firestore vacío)");
+                }
+                updateSyncStatus(true, false);
+                return false;
+            }
+        } catch(e) {
+            console.error(e);
+            mostrarToast("⚠️ No se pudo cargar desde Firebase, usando datos locales", true);
+            const local = localStorage.getItem('cpu_data');
+            if (local) {
+                globalData = JSON.parse(local);
+            } else {
+                globalData = { materias: [], alumnos: [], trabajadores: [] };
+            }
+            updateSyncStatus(false, false);
+            return false;
+        } finally {
+            syncInProgress = false;
+        }
+    }
+
+    async function syncNow() {
+        if (!adminMode) {
+            mostrarToast("Debe estar en modo administrador para sincronizar", true);
+            return;
+        }
+        if (syncInProgress) {
+            mostrarToast("Ya hay una sincronización en curso", true);
+            return;
+        }
+        mostrarToast("Sincronizando con Firebase...");
+        if (debounceTimer) clearTimeout(debounceTimer);
+        hayCambios = true;
+        await guardarEnFirestore();
+        await cargarDesdeFirestore();
+        renderSidebar();
+        if (currentMateriaId) seleccionarMateria(currentMateriaId);
+        renderListaGeneral();
+        renderTrabajadores();
+        mostrarToast("Sincronización completada");
+    }
+
+    function guardarLocal() {
+        localStorage.setItem('cpu_data', JSON.stringify(globalData));
+        hayCambios = true;
+        programarGuardado();
+    }
+
+    function mostrarToast(msg, err = false) {
+        let t = document.querySelector('.toast');
+        if(t) t.remove();
+        t = document.createElement('div');
+        t.className = 'toast';
+        t.style.background = err ? '#ef4444' : '#3b82f6';
+        t.innerText = msg;
+        document.body.appendChild(t);
+        setTimeout(() => t.remove(), 3000);
+    }
+
+    window.addEventListener('beforeunload', () => {
+        if (hayCambios && adminMode && !syncInProgress) {
+            localStorage.setItem('cpu_data', JSON.stringify(globalData));
+        }
+    });
+
+    // ==================== SIDEBAR TOGGLE ====================
+    function toggleSidebar() {
+        const sidebar = document.getElementById('sidebar');
+        sidebar.classList.toggle('closed');
+        localStorage.setItem('sidebarClosed', sidebar.classList.contains('closed'));
+    }
+
+    function loadSidebarState() {
+        if (localStorage.getItem('sidebarClosed') === 'true') {
+            document.getElementById('sidebar').classList.add('closed');
+        }
+    }
+
+    function setupAdminToggle() {
+        const logoArea = document.getElementById('adminToggleArea');
+        if (!logoArea) return;
+        logoArea.addEventListener('click', (e) => {
+            e.stopPropagation();
+            if (adminMode) return;
+            clickCount++;
+            if (clickTimer) clearTimeout(clickTimer);
+            clickTimer = setTimeout(() => {
+                if (clickCount >= 5) enableAdminMode();
+                clickCount = 0;
+            }, 800);
+        });
+    }
+
+    function enableAdminMode() {
+        adminMode = true;
+        mostrarToast("🔓 Modo administrador activado", false);
+        renderizarSegunRol();
+    }
+    
+    function disableAdminMode() {
+        adminMode = false;
+        mostrarToast("🔒 Modo espectador activado", false);
+        renderizarSegunRol();
+    }
+    
+    function renderizarSegunRol() {
+        const adminButtons = ['btnNuevaMateria', 'btnMatricular', 'btnImportarExcel', 'btnResetear', 'agregarFechaBtn', 'eliminarFechaBtn', 'btnSyncNow', 'btnAgregarTrabajador', 'btnAgregarAlumnoGlobal', 'btnBuscarDuplicados'];
+        adminButtons.forEach(id => {
+            const btn = document.getElementById(id);
+            if (btn) btn.style.display = adminMode ? 'flex' : 'none';
+        });
+        const logoutAdminBtn = document.getElementById('btnLogoutAdmin');
+        if (logoutAdminBtn) logoutAdminBtn.style.display = adminMode ? 'flex' : 'none';
+        renderSidebar();
+        if (currentMateriaId) {
+            renderFechas();
+            renderTablaAsistencia();
+        } else {
+            document.getElementById('fechasSection').style.display = 'none';
+            document.getElementById('asistenciaSection').style.display = 'none';
+            document.getElementById('formMatricula').style.display = 'none';
+            const contadorMateria = document.getElementById('contadorAlumnosMateria');
+            if (contadorMateria) contadorMateria.innerText = '';
+        }
+        renderListaGeneral();
+        renderTrabajadores();
+    }
+
+    // ==================== FUNCIONES DE VALIDACIÓN Y NORMALIZACIÓN ====================
+    function alumnoDuplicado(apellido, nombre, dni, excluirId = null) {
+        return globalData.alumnos.some(al => {
+            if (excluirId && al.id === excluirId) return false;
+            if (dni && al.dni === dni) return true;
+            if (!dni && al.apellido.toLowerCase() === apellido.toLowerCase() && al.nombre.toLowerCase() === nombre.toLowerCase()) return true;
+            return false;
+        });
+    }
+
+    function normalizarAlumnoParaTabla(al) {
+        let apellido = al.apellido || "";
+        let nombre = al.nombre || "";
+        if ((!nombre || nombre === "") && apellido.includes(" ")) {
+            const partes = apellido.split(/\s+/);
+            if (partes.length >= 2) {
+                apellido = partes[0];
+                nombre = partes.slice(1).join(" ");
+            }
+        }
+        if (apellido && !apellido.includes(" ") && nombre && nombre.includes(" ")) {
+            const temp = apellido;
+            apellido = nombre;
+            nombre = temp;
+        }
+        let dni = al.dni || "";
+        if (dni === "?" || dni === "—") dni = "";
+        return { ...al, apellido, nombre, dni };
+    }
+
+    function getMaterias() { return globalData.materias; }
+    function getCurrentMateria() { return globalData.materias.find(m => m.id === currentMateriaId) || null; }
+    function getAlumnosGlobal() { return globalData.alumnos; }
+    function getMateriasPorAlumno(alumnoId) { return getMaterias().filter(m => m.alumnos.some(a => a.id === alumnoId)).map(m => m.nombre); }
+
+    // ==================== RENDER SIDEBAR ====================
+    function renderSidebar() {
+        const materias = getMaterias();
+        const container = document.getElementById('materiasList');
+        container.innerHTML = materias.map(m => `
+            <div class="materia-item ${currentMateriaId === m.id ? 'active' : ''}" onclick="seleccionarMateria(${m.id})">
+                <span>${escapeHtml(m.nombre)}</span>
+                ${adminMode ? `
+                    <div class="materia-actions">
+                        <button class="edit-materia" onclick="event.stopPropagation(); editarMateria(${m.id})"><i class="fas fa-edit"></i></button>
+                        <button class="delete-materia" onclick="event.stopPropagation(); eliminarMateria(${m.id})"><i class="fas fa-trash-alt"></i></button>
+                    </div>
+                ` : ''}
+            </div>
+        `).join('');
+        const estSelect = document.getElementById('estMateria');
+        estSelect.innerHTML = '<option value="">-- Materia --</option>' + materias.map(m => `<option value="${m.id}">${escapeHtml(m.nombre)}</option>`).join('');
+        const selectAsignar = document.getElementById('selectMateriaAsignar');
+        if (selectAsignar) {
+            const currentVal = selectAsignar.value;
+            selectAsignar.innerHTML = '<option value="">-- Seleccione una materia --</option>' + materias.map(m => `<option value="${m.id}">${escapeHtml(m.nombre)}</option>`).join('');
+            selectAsignar.value = currentVal;
+        }
+    }
+
+    window.seleccionarMateria = function(id) {
+        currentMateriaId = id;
+        renderSidebar();
+        const materia = getCurrentMateria();
+        const mostrar = currentMateriaId !== null;
+        document.getElementById('fechasSection').style.display = mostrar ? 'block' : 'none';
+        document.getElementById('asistenciaSection').style.display = mostrar ? 'block' : 'none';
+        const formMatricula = document.getElementById('formMatricula');
+        if (formMatricula && mostrar && adminMode) formMatricula.style.display = 'block';
+        else if (formMatricula) formMatricula.style.display = 'none';
+        if (materia) {
+            document.getElementById('materiaSeleccionada').innerText = `(${materia.nombre})`;
+            document.getElementById('materiaActualMatricula').innerText = materia.nombre;
+            document.getElementById('alumnoFechaIngreso').value = new Date().toISOString().slice(0,10);
+            let venc = new Date(); venc.setFullYear(venc.getFullYear()+1);
+            document.getElementById('alumnoFechaVencimiento').value = venc.toISOString().slice(0,10);
+            renderFechas();
+            renderTablaAsistencia();
+            const estMateriaSelect = document.getElementById('estMateria');
+            if (estMateriaSelect) {
+                estMateriaSelect.value = currentMateriaId;
+                generarEstadisticas();
+            }
+        } else {
+            const contadorMateria = document.getElementById('contadorAlumnosMateria');
+            if (contadorMateria) contadorMateria.innerText = '';
+            document.getElementById('tablaAsistencia').innerHTML = '';
+        }
+        renderListaGeneral();
+    };
+
+    function editarMateria(id) {
+        if (!adminMode) return;
+        const materia = globalData.materias.find(m => m.id === id);
+        if (!materia) return;
+        document.getElementById('editMateriaId').value = id;
+        document.getElementById('modalMateriaTitle').innerText = 'Editar Materia';
+        document.getElementById('nuevaMateriaNombre').value = materia.nombre;
+        const diasCheckboxes = document.querySelectorAll('#diasCheckboxGroup input');
+        diasCheckboxes.forEach(cb => cb.checked = materia.dias?.includes(cb.value) || false);
+        const horarioParts = (materia.horario || '').split(' - ');
+        document.getElementById('nuevaMateriaHoraInicio').value = horarioParts[0] || '';
+        document.getElementById('nuevaMateriaHoraFin').value = horarioParts[1] || '';
+        document.getElementById('modalNuevaMateria').classList.add('active');
+    }
+
+    function crearMateria(nombre, dias, horaInicio, horaFin, editId = null) {
+        if (!adminMode) return;
+        if (!nombre.trim()) return alert('Ingrese nombre');
+        const horarioStr = (horaInicio && horaFin) ? `${horaInicio} - ${horaFin}` : '';
+        if (editId) {
+            const index = globalData.materias.findIndex(m => m.id === editId);
+            if (index !== -1) {
+                globalData.materias[index].nombre = nombre;
+                globalData.materias[index].dias = dias || [];
+                globalData.materias[index].horario = horarioStr;
+                guardarLocal();
+                renderSidebar();
+                if (currentMateriaId === editId) {
+                    currentMateriaId = editId;
+                    seleccionarMateria(editId);
+                }
+                mostrarToast(`Materia "${nombre}" actualizada`);
+            }
+        } else {
+            const newId = Date.now();
+            const nueva = {
+                id: newId,
+                nombre: nombre,
+                dias: dias || [],
+                horario: horarioStr,
+                fechas: [],
+                alumnos: []
+            };
+            globalData.materias.push(nueva);
+            if (globalData.trabajadores) {
+                globalData.trabajadores.forEach(t => {
+                    if (!nueva.alumnos.some(a => a.id === t.id)) {
+                        const alumno = trabajadorToAlumno(t);
+                        nueva.alumnos.push({ ...alumno, asist: {}, observaciones: '' });
+                    }
+                });
+            }
+            guardarLocal();
+            renderSidebar();
+            currentMateriaId = newId;
+            seleccionarMateria(newId);
+            mostrarToast(`Materia "${nombre}" creada`);
+        }
+    }
+
+    function eliminarMateria(id) {
+        if (!adminMode) return;
+        if (!confirm('¿Eliminar materia? Se perderán las asistencias.')) return;
+        globalData.materias = globalData.materias.filter(m => m.id !== id);
+        if (currentMateriaId === id) currentMateriaId = null;
+        guardarLocal();
+        renderSidebar();
+        seleccionarMateria(null);
+        renderListaGeneral();
+        mostrarToast('Materia eliminada');
+    }
+
+    // ==================== TRABAJADORES ====================
+    function trabajadorToAlumno(t) {
+        return {
+            id: t.id,
+            apellido: t.apellido,
+            nombre: t.nombre,
+            dni: t.dni || '',
+            pabellon: t.pabellon || '',
+            fecha_inscripcion: new Date().toISOString().slice(0,10),
+            fecha_vencimiento_carnet: t.vencimiento_carnet || '',
+            asist: {},
+            observaciones: ''
+        };
+    }
+
+    function buscarAlumnoExistente(apellido, nombre, dni, excluirId = null) {
+        return globalData.alumnos.find(al => {
+            if (excluirId && al.id === excluirId) return false;
+            if (dni && al.dni === dni) return true;
+            if (!dni && al.apellido.toLowerCase() === apellido.toLowerCase() && al.nombre.toLowerCase() === nombre.toLowerCase()) return true;
+            return false;
+        });
+    }
+
+    function actualizarAlumnoDesdeTrabajador(trabajador) {
+        const index = globalData.alumnos.findIndex(a => a.id === trabajador.id);
+        const alumnoData = trabajadorToAlumno(trabajador);
+        if (index !== -1) {
+            const oldAlumno = globalData.alumnos[index];
+            globalData.alumnos[index] = {
+                ...alumnoData,
+                asist: oldAlumno.asist || {},
+                observaciones: oldAlumno.observaciones || ''
+            };
+        } else {
+            globalData.alumnos.push(alumnoData);
+        }
+    }
+
+    function eliminarAlumnoPorId(id) {
+        globalData.alumnos = globalData.alumnos.filter(a => a.id !== id);
+    }
+
+    function agregarAlumnoATodasLasMaterias(alumno) {
+        globalData.materias.forEach(materia => {
+            if (!materia.alumnos.some(a => a.id === alumno.id)) {
+                materia.alumnos.push({
+                    ...alumno,
+                    asist: {},
+                    observaciones: ''
+                });
+            }
+        });
+    }
+
+    function actualizarAlumnoEnTodasLasMaterias(alumnoActualizado) {
+        globalData.materias.forEach(materia => {
+            const idx = materia.alumnos.findIndex(a => a.id === alumnoActualizado.id);
+            if (idx !== -1) {
+                const old = materia.alumnos[idx];
+                materia.alumnos[idx] = {
+                    ...alumnoActualizado,
+                    asist: old.asist || {},
+                    observaciones: old.observaciones || ''
+                };
+            }
+        });
+    }
+
+    function eliminarAlumnoDeTodasLasMaterias(id) {
+        globalData.materias.forEach(materia => {
+            materia.alumnos = materia.alumnos.filter(a => a.id !== id);
+        });
+    }
+
+    function renderTrabajadores() {
+        const container = document.getElementById('tablaTrabajadores');
+        let trabajadores = [...(globalData.trabajadores || [])];
+        trabajadores.sort((a, b) => {
+            const apellidoCompare = (a.apellido || '').localeCompare(b.apellido || '');
+            if (apellidoCompare !== 0) return apellidoCompare;
+            return (a.nombre || '').localeCompare(b.nombre || '');
+        });
+        
+        const contadorSpan = document.getElementById('contadorTrabajadores');
+        if (contadorSpan) contadorSpan.innerText = `${trabajadores.length} trabajadores`;
+        if (trabajadores.length === 0) {
+            container.innerHTML = '<div class="help-text">No hay trabajadores registrados.</div>';
+            return;
+        }
+        let html = '<div class="table-wrapper" style="overflow-x: auto;">';
+        html += '<table style="width: 100%; border-collapse: collapse;">';
+        html += '<thead><tr>';
+        html += '<th>Apellido</th><th>Nombre</th><th>DNI</th><th>Pabellón</th><th>Puesto</th><th title="Fecha de vencimiento del carnet">Venc. carnet</th>';
+        if (adminMode) html += '<th>Acciones</th>';
+        html += '</tr></thead><tbody>';
+        trabajadores.forEach(t => {
+            html += '<tr>';
+            html += `<td style="vertical-align: top;">${escapeHtml(t.apellido)}<\/td>`;
+            html += `<td style="vertical-align: top;">${escapeHtml(t.nombre)}<\/td>`;
+            html += `<td style="vertical-align: top;">${escapeHtml(t.dni || '—')}<\/td>`;
+            html += `<td style="vertical-align: top;">${escapeHtml(t.pabellon || '—')}<\/td>`;
+            html += `<td style="vertical-align: top;">${escapeHtml(t.puesto || '—')}<\/td>`;
+            html += `<td style="vertical-align: top;">${escapeHtml(t.vencimiento_carnet || '—')}<\/td>`;
+            if (adminMode) {
+                html += `<td style="white-space: nowrap; text-align: center;">
+                            <button class="btn-sm" onclick="editarTrabajador('${t.id}')"><i class="fas fa-edit"></i></button>
+                            <button class="btn-sm" onclick="eliminarTrabajador('${t.id}')"><i class="fas fa-trash"></i></button>
+                          <\/td>`;
+            }
+            html += '</tr>';
+        });
+        html += '</tbody></table></div>';
+        container.innerHTML = html;
+    }
+
+    function abrirModalTrabajador(trabajador = null) {
+        if (!adminMode) return;
+        if (trabajador) {
+            document.getElementById('modalTrabajadorTitle').innerText = 'Editar Trabajador';
+            document.getElementById('editTrabajadorId').value = trabajador.id;
+            document.getElementById('trabajadorApellido').value = trabajador.apellido || '';
+            document.getElementById('trabajadorNombre').value = trabajador.nombre || '';
+            document.getElementById('trabajadorDNI').value = trabajador.dni || '';
+            document.getElementById('trabajadorPabellon').value = trabajador.pabellon || '';
+            document.getElementById('trabajadorPuesto').value = trabajador.puesto || '';
+            document.getElementById('trabajadorVencimientoCarnet').value = trabajador.vencimiento_carnet || '';
+        } else {
+            document.getElementById('modalTrabajadorTitle').innerText = 'Agregar Trabajador';
+            document.getElementById('editTrabajadorId').value = '';
+            document.getElementById('trabajadorApellido').value = '';
+            document.getElementById('trabajadorNombre').value = '';
+            document.getElementById('trabajadorDNI').value = '';
+            document.getElementById('trabajadorPabellon').value = '';
+            document.getElementById('trabajadorPuesto').value = '';
+            document.getElementById('trabajadorVencimientoCarnet').value = '';
+        }
+        document.getElementById('modalTrabajador').classList.add('active');
+    }
+
+    function guardarTrabajador() {
+        if (!adminMode) return;
+        const id = document.getElementById('editTrabajadorId').value;
+        const apellido = document.getElementById('trabajadorApellido').value.trim();
+        const nombre = document.getElementById('trabajadorNombre').value.trim();
+        if (!apellido || !nombre) return alert('Apellido y Nombre son obligatorios');
+        const dni = document.getElementById('trabajadorDNI').value.trim();
+        const pabellon = document.getElementById('trabajadorPabellon').value.trim();
+        const puesto = document.getElementById('trabajadorPuesto').value.trim();
+        const vencimiento_carnet = document.getElementById('trabajadorVencimientoCarnet').value;
+
+        if (id) {
+            const index = globalData.trabajadores.findIndex(t => t.id === id);
+            if (index !== -1) {
+                const updatedTrabajador = { ...globalData.trabajadores[index], apellido, nombre, dni, pabellon, puesto, vencimiento_carnet };
+                globalData.trabajadores[index] = updatedTrabajador;
+                actualizarAlumnoDesdeTrabajador(updatedTrabajador);
+                const alumnoActualizado = trabajadorToAlumno(updatedTrabajador);
+                actualizarAlumnoEnTodasLasMaterias(alumnoActualizado);
+                guardarLocal();
+                renderTrabajadores();
+                renderListaGeneral();
+                if (currentMateriaId) renderTablaAsistencia();
+                mostrarToast('Trabajador actualizado');
+            }
+        } else {
+            let alumnoExistente = buscarAlumnoExistente(apellido, nombre, dni);
+            let trabajadorId;
+            if (alumnoExistente) {
+                trabajadorId = alumnoExistente.id;
+                const alumnoActualizado = {
+                    ...alumnoExistente,
+                    apellido, nombre,
+                    dni: dni || '',
+                    pabellon: pabellon || '',
+                    fecha_vencimiento_carnet: vencimiento_carnet || alumnoExistente.fecha_vencimiento_carnet
+                };
+                const idx = globalData.alumnos.findIndex(a => a.id === trabajadorId);
+                if (idx !== -1) globalData.alumnos[idx] = alumnoActualizado;
+                actualizarAlumnoEnTodasLasMaterias(alumnoActualizado);
+                mostrarToast("Alumno existente actualizado y vinculado como trabajador");
+            } else {
+                trabajadorId = Date.now() + '-' + Math.random().toString(36).substr(2, 5);
+                const nuevoAlumno = {
+                    id: trabajadorId,
+                    apellido, nombre,
+                    dni: dni || '',
+                    pabellon: pabellon || '',
+                    fecha_inscripcion: new Date().toISOString().slice(0,10),
+                    fecha_vencimiento_carnet: vencimiento_carnet || '',
+                    asist: {},
+                    observaciones: ''
+                };
+                globalData.alumnos.push(nuevoAlumno);
+                agregarAlumnoATodasLasMaterias(nuevoAlumno);
+            }
+            const nuevoTrabajador = {
+                id: trabajadorId,
+                apellido, nombre, dni, pabellon, puesto, vencimiento_carnet
+            };
+            globalData.trabajadores.push(nuevoTrabajador);
+            guardarLocal();
+            renderTrabajadores();
+            renderListaGeneral();
+            if (currentMateriaId) renderTablaAsistencia();
+            mostrarToast('Trabajador agregado y vinculado a la matrícula y a todas las materias');
+        }
+        document.getElementById('modalTrabajador').classList.remove('active');
+    }
+
+    window.editarTrabajador = function(id) {
+        const trabajador = globalData.trabajadores.find(t => t.id === id);
+        if (trabajador) abrirModalTrabajador(trabajador);
+    };
+
+    window.eliminarTrabajador = function(id) {
+        if (!adminMode) return;
+        if (confirm('¿Eliminar este trabajador? También se eliminará de la matrícula y de todas las materias.')) {
+            globalData.trabajadores = globalData.trabajadores.filter(t => t.id !== id);
+            eliminarAlumnoPorId(id);
+            eliminarAlumnoDeTodasLasMaterias(id);
+            guardarLocal();
+            renderTrabajadores();
+            renderListaGeneral();
+            if (currentMateriaId) renderTablaAsistencia();
+            mostrarToast('Trabajador eliminado');
+        }
+    };
+
+    // ==================== FECHAS ====================
+    function renderFechas() {
+        const materia = getCurrentMateria();
+        const container = document.getElementById('listaFechas');
+        if (!materia || !materia.fechas) {
+            container.innerHTML = '';
+            return;
+        }
+        container.innerHTML = materia.fechas.map((f, idx) => `
+            <span style="background:#1a1a1a; padding:0.2rem 0.5rem; border-radius:1rem; display:inline-flex; align-items:center; gap:0.3rem; font-size:0.75rem; border:1px solid #3b82f6;">
+                ${escapeHtml(f)}
+                ${adminMode ? `<button onclick="eliminarFecha(${idx})" style="background:none; border:none; color:#f87171; cursor:pointer;">✖</button>` : ''}
+            </span>
+        `).join('');
+    }
+
+    window.eliminarFecha = function(idx) {
+        if (!adminMode) return;
+        const materia = getCurrentMateria();
+        if (materia && materia.fechas && materia.fechas[idx]) {
+            materia.fechas.splice(idx, 1);
+            guardarLocal();
+            renderFechas();
+            renderTablaAsistencia();
+            renderListaGeneral();
+            mostrarToast('Fecha eliminada');
+        }
+    };
+
+    function agregarFecha(fecha) {
+        if (!adminMode) {
+            mostrarToast("Debe estar en modo administrador", true);
+            return;
+        }
+        const materia = getCurrentMateria();
+        if (!materia) {
+            mostrarToast("Seleccione una materia primero", true);
+            return;
+        }
+        if (!fecha || fecha.trim() === "") {
+            mostrarToast("Ingrese una fecha válida", true);
+            return;
+        }
+        if (!materia.fechas) materia.fechas = [];
+        materia.fechas.push(fecha.trim());
+        guardarLocal();
+        renderFechas();
+        renderTablaAsistencia();
+        mostrarToast(`Fecha "${fecha}" agregada a la materia "${materia.nombre}"`);
+    }
+
+    // ==================== ASISTENCIA Y LISTAS ====================
+    function getAlumnosOrdenadosFiltrados(asistencia = true) {
+        let alumnos = asistencia ? (getCurrentMateria()?.alumnos || []) : getAlumnosGlobal();
+        const search = asistencia ? searchAsistencia : searchGeneral;
+        const orden = asistencia ? currentOrdenAsistencia : currentOrdenGeneral;
+        if (search) {
+            const term = search.toLowerCase();
+            alumnos = alumnos.filter(a => 
+                (a.apellido + ' ' + a.nombre).toLowerCase().includes(term) ||
+                (a.dni || '').toLowerCase().includes(term) ||
+                (a.pabellon || '').toLowerCase().includes(term)
+            );
+        }
+        alumnos.sort((a,b) => {
+            switch(orden) {
+                case 'apellido_asc': return (a.apellido + a.nombre).localeCompare(b.apellido + b.nombre);
+                case 'apellido_desc': return (b.apellido + b.nombre).localeCompare(a.apellido + a.nombre);
+                case 'nombre_asc': return (a.nombre + a.apellido).localeCompare(b.nombre + b.apellido);
+                case 'nombre_desc': return (b.nombre + b.apellido).localeCompare(a.nombre + a.apellido);
+                case 'pabellon': return (a.pabellon || '').localeCompare(b.pabellon || '');
+                case 'dni': return (a.dni || '').localeCompare(b.dni || '');
+                default: return 0;
+            }
+        });
+        return alumnos;
+    }
+
+    function renderTablaAsistencia() {
+        const materia = getCurrentMateria();
+        const container = document.getElementById('tablaAsistencia');
+        if (!materia) { 
+            container.innerHTML = '';
+            const contadorSpan = document.getElementById('contadorAlumnosMateria');
+            if (contadorSpan) contadorSpan.innerText = '';
+            return; 
+        }
+        const fechas = materia.fechas || [];
+        let alumnos = getAlumnosOrdenadosFiltrados(true);
+        const contadorSpan = document.getElementById('contadorAlumnosMateria');
+        if (contadorSpan) contadorSpan.innerText = `${alumnos.length} alumnos`;
+        if (alumnos.length === 0) {
+            container.innerHTML = '<div class="help-text">No hay alumnos. Use el formulario de matrícula.</div>';
+            return;
+        }
+        
+        let html = '<div class="table-wrapper" style="overflow-x: auto;">';
+        html += '<table style="width: 100%; border-collapse: collapse;">';
+        html += '<thead><tr>';
+        html += '<th>Alumno</th><th>DNI</th><th>Pabellón</th>';
+        fechas.forEach(f => html += `<th>${escapeHtml(f)}</th>`);
+        html += '<th>Observaciones</th>';
+        if (adminMode) html += '<th>Acciones</th>';
+        html += '</tr></thead><tbody>';
+        
+        alumnos.forEach(al => {
+            html += '<tr>';
+            html += `<td style="vertical-align: top;"><strong>${escapeHtml(al.apellido)}</strong><br><span style="font-size:0.7rem; color:#94a3b8;">${escapeHtml(al.nombre)}</span></td>`;
+            html += `<td style="vertical-align: top;">${escapeHtml(al.dni || '—')}</td>`;
+            html += `<td style="vertical-align: top;">${escapeHtml(al.pabellon)}</td>`;
+            fechas.forEach(f => {
+                const presente = al.asist && al.asist[f];
+                if (adminMode) {
+                    const checked = presente ? 'checked' : '';
+                    html += `<td style="text-align: center;"><input type="checkbox" ${checked} onclick="toggleAsistencia('${al.id}','${escapeHtml(f)}')">2`;
+                } else {
+                    const icono = presente ? '<i class="fas fa-check-circle" style="color:#3b82f6;"></i>' : '<i class="far fa-circle"></i>';
+                    html += `<td style="text-align: center;">${icono}2`;
+                }
+            });
+            html += `<td style="vertical-align: top;"><textarea style="width:90px; min-height:40px;" ${adminMode ? `onchange="updateObservaciones('${al.id}',this.value)"` : 'readonly disabled'}>${escapeHtml(al.observaciones || '')}</textarea>2`;
+            if (adminMode) {
+                html += `<td style="white-space: nowrap; text-align: center;">
+                            <button class="btn-sm" onclick="editarAlumnoCompleto('${al.id}')" title="Editar"><i class="fas fa-edit"></i></button>
+                            <button class="btn-sm" onclick="eliminarAlumnoDeMateria('${al.id}')" title="Eliminar de esta materia"><i class="fas fa-trash"></i></button>
+                            <button class="btn-sm" onclick="renovarCarnet('${al.id}')" title="Renovar carnet"><i class="fas fa-id-card"></i></button>
+                           `;
+            }
+            html += '<tr>';
+        });
+        html += '</tbody></table></div>';
+        container.innerHTML = html;
+    }
+
+    window.toggleAsistencia = function(alumnoId, fecha) {
+        if (!adminMode) return;
+        const materia = getCurrentMateria();
+        const alumno = materia?.alumnos.find(a => a.id === alumnoId);
+        if (alumno) { if (!alumno.asist) alumno.asist = {}; alumno.asist[fecha] = !alumno.asist[fecha]; guardarLocal(); renderTablaAsistencia(); }
+    };
+    window.updateObservaciones = function(alumnoId, texto) { if (!adminMode) return; const materia = getCurrentMateria(); const alumno = materia?.alumnos.find(a => a.id === alumnoId); if (alumno) { alumno.observaciones = texto; guardarLocal(); } };
+    window.editarAlumnoCompleto = function(alumnoId) { if (!adminMode) return; const alumno = getAlumnosGlobal().find(a => a.id === alumnoId); if (!alumno) return; const nuevoApellido = prompt('Nuevo apellido', alumno.apellido); if (nuevoApellido) alumno.apellido = nuevoApellido; const nuevoNombre = prompt('Nuevo nombre', alumno.nombre); if (nuevoNombre) alumno.nombre = nuevoNombre; const nuevoDni = prompt('Nuevo DNI', alumno.dni); if (nuevoDni) alumno.dni = nuevoDni; const nuevoPabellon = prompt('Nuevo pabellón', alumno.pabellon); if (nuevoPabellon) alumno.pabellon = nuevoPabellon; const nuevaFechaIngreso = prompt('Fecha inscripción (YYYY-MM-DD)', alumno.fecha_inscripcion || ''); if (nuevaFechaIngreso) alumno.fecha_inscripcion = nuevaFechaIngreso; const nuevaFechaVenc = prompt('Fecha vencimiento carnet (YYYY-MM-DD)', alumno.fecha_vencimiento_carnet || ''); if (nuevaFechaVenc) alumno.fecha_vencimiento_carnet = nuevaFechaVenc; getMaterias().forEach(m => { const a = m.alumnos.find(a => a.id === alumnoId); if (a) { a.apellido = alumno.apellido; a.nombre = alumno.nombre; a.dni = alumno.dni; a.pabellon = alumno.pabellon; a.fecha_inscripcion = alumno.fecha_inscripcion; a.fecha_vencimiento_carnet = alumno.fecha_vencimiento_carnet; } }); guardarLocal(); renderTablaAsistencia(); renderListaGeneral(); mostrarToast('Alumno actualizado'); };
+    window.eliminarAlumnoDeMateria = function(alumnoId) { if (!adminMode) return; const materia = getCurrentMateria(); if (materia) { materia.alumnos = materia.alumnos.filter(a => a.id !== alumnoId); guardarLocal(); renderTablaAsistencia(); renderListaGeneral(); mostrarToast('Alumno eliminado de esta materia'); } };
+    window.renovarCarnet = function(alumnoId) { if (!adminMode) return; const materia = getCurrentMateria(); const alumno = materia?.alumnos.find(a => a.id === alumnoId); if (alumno) { const venc = new Date(alumno.fecha_vencimiento_carnet); venc.setFullYear(venc.getFullYear() + 1); alumno.fecha_vencimiento_carnet = venc.toISOString().slice(0,10); const globalAlumno = getAlumnosGlobal().find(a => a.id === alumnoId); if (globalAlumno) globalAlumno.fecha_vencimiento_carnet = alumno.fecha_vencimiento_carnet; guardarLocal(); renderTablaAsistencia(); renderListaGeneral(); mostrarToast('Carnet renovado'); } };
+
+    function renderListaGeneral() {
+        let alumnos = getAlumnosOrdenadosFiltrados(false);
+        const container = document.getElementById('tablaGeneral');
+        const contadorTotalSpan = document.getElementById('contadorAlumnosTotal');
+        if (contadorTotalSpan) contadorTotalSpan.innerText = `${alumnos.length} alumnos`;
+        if (alumnos.length === 0) {
+            container.innerHTML = '<div class="help-text">No hay alumnos registrados. Use el botón "Agregar Alumno" o importe desde Excel.</div>';
+            return;
+        }
+        let html = '<div class="table-wrapper" style="overflow-x: auto;">';
+        html += '<table style="width: 100%; border-collapse: collapse;">';
+        html += '<thead><tr>';
+        html += '<th>Apellido</th><th>Nombre</th><th>DNI</th><th>Pabellón</th><th>Fecha inscripción</th><th>Vencimiento carnet</th><th>Materias</th>';
+        if (adminMode) html += '<th>Asignar a materia</th><th>Editar</th>';
+        html += '</tr></thead><tbody>';
+        alumnos.forEach(al => {
+            const norm = normalizarAlumnoParaTabla(al);
+            const materiasStr = getMateriasPorAlumno(al.id).join(', ');
+            html += '<tr>';
+            html += `<td style="vertical-align: top;">${escapeHtml(norm.apellido)}<\/td>`;
+            html += `<td style="vertical-align: top;">${escapeHtml(norm.nombre)}<\/td>`;
+            html += `<td style="vertical-align: top;">${escapeHtml(norm.dni || '—')}<\/td>`;
+            html += `<td style="vertical-align: top;">${escapeHtml(norm.pabellon)}<\/td>`;
+            html += `<td style="vertical-align: top;">${escapeHtml(norm.fecha_inscripcion || '—')}<\/td>`;
+            html += `<td style="vertical-align: top;">${escapeHtml(norm.fecha_vencimiento_carnet || '—')}<\/td>`;
+            html += `<td style="vertical-align: top;">${escapeHtml(materiasStr || 'Ninguna')}<\/td>`;
+            if (adminMode) {
+                html += `<td style="white-space:nowrap;"><button class="btn-sm" onclick="abrirModalAsignar('${al.id}', '${escapeHtml(norm.apellido)} ${escapeHtml(norm.nombre)}')"><i class="fas fa-plus-circle"></i> Asignar</button><\/td>`;
+                html += `<td style="white-space:nowrap;"><button class="btn-sm" onclick="editarAlumnoCompleto('${al.id}')"><i class="fas fa-edit"></i></button><\/td>`;
+            }
+            html += '</tr>';
+        });
+        html += '</tbody></table></div>';
+        container.innerHTML = html;
+    }
+
+    window.abrirModalAsignar = function(alumnoId, alumnoNombre) {
+        if (!adminMode) return;
+        document.getElementById('asignarAlumnoNombre').innerHTML = alumnoNombre;
+        document.getElementById('selectMateriaAsignar').value = '';
+        document.getElementById('modalAsignarAMateria').setAttribute('data-alumno-id', alumnoId);
+        document.getElementById('modalAsignarAMateria').classList.add('active');
+    };
+
+    function asignarAlumnoAMateria(alumnoId, materiaId) {
+        const materia = globalData.materias.find(m => m.id === materiaId);
+        if (!materia) return false;
+        if (materia.alumnos.some(a => a.id === alumnoId)) {
+            mostrarToast("El alumno ya está en esta materia", true);
+            return false;
+        }
+        const alumnoOriginal = globalData.alumnos.find(a => a.id === alumnoId);
+        if (!alumnoOriginal) return false;
+        materia.alumnos.push({
+            ...alumnoOriginal,
+            asist: {},
+            observaciones: ''
+        });
+        guardarLocal();
+        if (currentMateriaId === materiaId) renderTablaAsistencia();
+        renderListaGeneral();
+        mostrarToast(`Alumno asignado a la materia "${materia.nombre}"`);
+        return true;
+    }
+
+    function matricularAlumnoManual(apellido, nombre, dni, pabellon, fechaIngreso, fechaVenc) {
+        if (!adminMode) return;
+        if (!apellido || !nombre || !pabellon) return alert('Complete apellido, nombre y pabellón');
+        const materia = getCurrentMateria();
+        if (!materia) return alert('Seleccione una materia');
+        
+        let alumnoExistente = null;
+        if (dni) alumnoExistente = globalData.alumnos.find(a => a.dni === dni);
+        if (!alumnoExistente) alumnoExistente = globalData.alumnos.find(a => a.apellido.toLowerCase() === apellido.toLowerCase() && a.nombre.toLowerCase() === nombre.toLowerCase());
+        
+        let idUnico;
+        if (alumnoExistente) {
+            idUnico = alumnoExistente.id;
+            mostrarToast("Alumno ya existente en la matrícula. Se agregará a esta materia.", false);
+        } else {
+            idUnico = Date.now() + '-' + Math.random().toString(36).substr(2, 5);
+            const hoy = new Date().toISOString().slice(0,10);
+            const vencDef = new Date(); vencDef.setFullYear(vencDef.getFullYear()+1);
+            const nuevoAlumno = {
+                id: idUnico,
+                apellido, nombre,
+                dni: dni || '',
+                pabellon,
+                fecha_inscripcion: fechaIngreso || hoy,
+                fecha_vencimiento_carnet: fechaVenc || vencDef.toISOString().slice(0,10),
+                asist: {},
+                observaciones: ''
+            };
+            globalData.alumnos.push(nuevoAlumno);
+        }
+        if (!materia.alumnos.some(a => a.id === idUnico)) {
+            const alumnoRef = globalData.alumnos.find(a => a.id === idUnico);
+            materia.alumnos.push({
+                ...alumnoRef,
+                asist: {},
+                observaciones: ''
+            });
+            guardarLocal();
+            renderTablaAsistencia();
+            renderListaGeneral();
+            mostrarToast(`Alumno ${apellido} ${nombre} matriculado en ${materia.nombre}`);
+        } else {
+            mostrarToast("El alumno ya está en esta materia", true);
+        }
+    }
+
+    function agregarAlumnoGlobal(apellido, nombre, dni, pabellon, fechaIngreso, fechaVenc) {
+        if (!apellido || !nombre) return alert('Apellido y Nombre son obligatorios');
+        if (alumnoDuplicado(apellido, nombre, dni)) {
+            mostrarToast("⚠️ Este alumno ya existe en la matrícula (mismo DNI o nombre completo). No se ha agregado.", true);
+            return false;
+        }
+        const idUnico = Date.now() + '-' + Math.random().toString(36).substr(2, 5);
+        const hoy = new Date().toISOString().slice(0,10);
+        const vencDef = new Date(); vencDef.setFullYear(vencDef.getFullYear()+1);
+        const nuevoAlumno = {
+            id: idUnico,
+            apellido, nombre,
+            dni: dni || '',
+            pabellon: pabellon || '',
+            fecha_inscripcion: fechaIngreso || hoy,
+            fecha_vencimiento_carnet: fechaVenc || vencDef.toISOString().slice(0,10),
+            asist: {},
+            observaciones: ''
+        };
+        globalData.alumnos.push(nuevoAlumno);
+        guardarLocal();
+        renderListaGeneral();
+        mostrarToast(`Alumno ${apellido} ${nombre} agregado a la matrícula general`);
+        return true;
+    }
+
+    // ==================== ESTADÍSTICAS ====================
+    async function generarEstadisticas() { 
+        const materiaId = parseInt(document.getElementById('estMateria').value); 
+        if (!materiaId) { 
+            document.getElementById('estadisticasResumen').innerHTML = '<div class="help-text">Seleccione una materia para ver estadísticas.</div>'; 
+            if (chartInstance) { 
+                chartInstance.destroy(); 
+                chartInstance = null; 
+            } 
+            return; 
+        } 
+        const materia = globalData.materias.find(m => m.id === materiaId); 
+        if (!materia) { 
+            document.getElementById('estadisticasResumen').innerHTML = '<div class="help-text">Materia no encontrada.</div>'; 
+            if (chartInstance) { 
+                chartInstance.destroy(); 
+                chartInstance = null; 
+            } 
+            return; 
+        } 
+        const fechas = materia.fechas || []; 
+        const totalClases = fechas.length; 
+        if (totalClases === 0) { 
+            document.getElementById('estadisticasResumen').innerHTML = '<div class="help-text">No hay fechas cargadas para esta materia.</div>'; 
+            if (chartInstance) { 
+                chartInstance.destroy(); 
+                chartInstance = null; 
+            } 
+            return; 
+        } 
+        
+        let totalAsistencias = 0; 
+        const alumnosMap = new Map(); 
+        
+        (materia.alumnos || []).forEach(al => { 
+            if (!alumnosMap.has(al.id)) { 
+                alumnosMap.set(al.id, { 
+                    nombre: `${al.apellido} ${al.nombre}`, 
+                    dni: al.dni, 
+                    asistencias: 0, 
+                    faltas: 0 
+                }); 
+            } 
+            const stats = alumnosMap.get(al.id); 
+            fechas.forEach(f => { 
+                if (al.asist && al.asist[f] === true) { 
+                    stats.asistencias++; 
+                    totalAsistencias++; 
+                } else { 
+                    stats.faltas++; 
+                } 
+            }); 
+        }); 
+        
+        const totalAlumnos = alumnosMap.size; 
+        const totalFaltas = (totalClases * totalAlumnos) - totalAsistencias; 
+        const pctGeneral = totalClases * totalAlumnos ? Math.round((totalAsistencias / (totalClases * totalAlumnos)) * 100) : 0; 
+        
+        let html = `<div style="display:grid; grid-template-columns:repeat(3,1fr); gap:0.8rem; margin-bottom:0.8rem;">
+            <div style="background:#0a0a0a; padding:0.5rem; border-radius:0.5rem; text-align:center; border:1px solid #3b82f6;">
+                <h3 style="font-size:0.9rem; color:#60a5fa;">Asistencias</h3>
+                <p style="font-size:1.2rem;">${totalAsistencias}</p>
+            </div>
+            <div style="background:#0a0a0a; padding:0.5rem; border-radius:0.5rem; text-align:center; border:1px solid #3b82f6;">
+                <h3 style="font-size:0.9rem; color:#60a5fa;">Faltas</h3>
+                <p style="font-size:1.2rem;">${totalFaltas}</p>
+            </div>
+            <div style="background:#0a0a0a; padding:0.5rem; border-radius:0.5rem; text-align:center; border:1px solid #3b82f6;">
+                <h3 style="font-size:0.9rem; color:#60a5fa;">% General</h3>
+                <p style="font-size:1.2rem;">${pctGeneral}%</p>
+            </div>
+        </div>`; 
+        
+        document.getElementById('estadisticasResumen').innerHTML = html; 
+        
+        if (chartInstance) { 
+            chartInstance.destroy(); 
+            chartInstance = null; 
+        } 
+        
+        const ctx = document.getElementById('graficoAsistencia').getContext('2d'); 
+        const labels = Array.from(alumnosMap.values()).map(a => a.nombre.split(' ')[0]); 
+        const data = Array.from(alumnosMap.values()).map(a => totalClases ? Math.round((a.asistencias / totalClases) * 100) : 0); 
+        
+        if (labels.length > 0) { 
+            chartInstance = new Chart(ctx, { 
+                type: 'bar', 
+                data: { 
+                    labels: labels, 
+                    datasets: [{ 
+                        label: '% Asistencia', 
+                        data: data, 
+                        backgroundColor: '#3b82f6',
+                        borderRadius: 4
+                    }] 
+                }, 
+                options: { 
+                    responsive: true, 
+                    maintainAspectRatio: true,
+                    scales: { 
+                        y: { 
+                            max: 100, 
+                            beginAtZero: true,
+                            title: { display: true, text: 'Porcentaje (%)' }
+                        } 
+                    },
+                    plugins: {
+                        tooltip: { callbacks: { label: (ctx) => `${ctx.raw}%` } }
+                    }
+                } 
+            }); 
+        } else { 
+            chartInstance = null; 
+        } 
+    }
+
+    // ==================== IMPORTACIÓN/EXPORTACIÓN EXCEL ====================
+    function excelDateToJSDate(serial) { const utc_days = Math.floor(serial - 25569); const date = new Date(utc_days * 86400 * 1000); return date.toISOString().slice(0,10); }
+
+    function importarExcel(file) {
+        if (!adminMode) return;
+        const reader = new FileReader();
+        reader.onload = function(e) {
+            const data = new Uint8Array(e.target.result);
+            const workbook = XLSX.read(data, { type: 'array' });
+            const sheet = workbook.Sheets[workbook.SheetNames[0]];
+            const rows = XLSX.utils.sheet_to_json(sheet);
+            let importados = 0;
+            rows.forEach(row => {
+                let apellido = row.Apellido || row.apellido || '';
+                let nombre = row.Nombre || row.nombre || '';
+                let dni = row.DNI || row.dni || '';
+                let pabellon = row.Pabellón || row.pabellon || '';
+                let fechaIngreso = row['Fecha Inscripción'] || row.fecha_inscripcion || '';
+                let fechaVenc = row['Fecha Vencimiento'] || row.fecha_vencimiento_carnet || '';
+                if (!apellido || !nombre) return;
+                if (typeof fechaIngreso === 'number') fechaIngreso = excelDateToJSDate(fechaIngreso);
+                if (typeof fechaVenc === 'number') fechaVenc = excelDateToJSDate(fechaVenc);
+                if (!alumnoDuplicado(apellido, nombre, dni)) {
+                    const idUnico = Date.now() + '-' + Math.random().toString(36).substr(2, 5);
+                    const nuevoAlumno = {
+                        id: idUnico,
+                        apellido, nombre,
+                        dni: dni || '',
+                        pabellon: pabellon || '',
+                        fecha_inscripcion: fechaIngreso || new Date().toISOString().slice(0,10),
+                        fecha_vencimiento_carnet: fechaVenc || '',
+                        asist: {},
+                        observaciones: ''
+                    };
+                    globalData.alumnos.push(nuevoAlumno);
+                    importados++;
+                }
+            });
+            guardarLocal();
+            renderListaGeneral();
+            mostrarToast(`Importados ${importados} alumnos nuevos. Los duplicados fueron ignorados.`);
+        };
+        reader.readAsArrayBuffer(file);
+    }
+
+    function exportarExcel() {
+        const materia = getCurrentMateria();
+        if (!materia || !materia.alumnos.length) return alert('No hay alumnos');
+        const data = materia.alumnos.map(a => ({
+            Apellido: a.apellido,
+            Nombre: a.nombre,
+            DNI: a.dni || '',
+            Pabellón: a.pabellon,
+            'Fecha Inscripción': a.fecha_inscripcion || '',
+            'Fecha Vencimiento': a.fecha_vencimiento_carnet || '',
+            Observaciones: a.observaciones || ''
+        }));
+        const ws = XLSX.utils.json_to_sheet(data);
+        const wb = XLSX.utils.book_new();
+        XLSX.utils.book_append_sheet(wb, ws, 'Alumnos');
+        XLSX.writeFile(wb, `Alumnos_${materia.nombre}.xlsx`);
+        mostrarToast('Exportado');
+    }
+
+    function resetearTodo() { 
+        if (!adminMode) return; 
+        if (confirm('⚠️ Esto BORRARÁ SOLO LOS DATOS LOCALES de este navegador. ¿Continuar?')) { 
+            globalData = { materias: [], alumnos: [], trabajadores: [] }; 
+            localStorage.setItem('cpu_data', JSON.stringify(globalData)); 
+            hayCambios = false; 
+            currentMateriaId = null; 
+            renderSidebar(); 
+            seleccionarMateria(null); 
+            renderListaGeneral(); 
+            renderTrabajadores(); 
+            document.getElementById('estadisticasResumen').innerHTML = '<div class="help-text">No hay datos para mostrar.</div>'; 
+            if (chartInstance) { chartInstance.destroy(); chartInstance = null; } 
+            const contadorTotal = document.getElementById('contadorAlumnosTotal'); 
+            if (contadorTotal) contadorTotal.innerText = '0 alumnos'; 
+            const contadorMateria = document.getElementById('contadorAlumnosMateria'); 
+            if (contadorMateria) contadorMateria.innerText = ''; 
+            document.getElementById('tablaAsistencia').innerHTML = ''; 
+            document.getElementById('listaFechas').innerHTML = ''; 
+            document.getElementById('fechasSection').style.display = 'none'; 
+            document.getElementById('asistenciaSection').style.display = 'none'; 
+            document.getElementById('formMatricula').style.display = 'none'; 
+            mostrarToast('Datos locales eliminados.'); 
+        } 
+    }
+
+    // ==================== BUSCAR DUPLICADOS ====================
+    function buscarDuplicados() {
+        const alumnos = globalData.alumnos;
+        const duplicadosPorDNI = new Map();
+        const duplicadosPorNombre = new Map();
+        const duplicados = [];
+
+        alumnos.forEach(al => {
+            if (al.dni && al.dni.trim() !== "" && al.dni !== "?" && al.dni !== "—") {
+                if (!duplicadosPorDNI.has(al.dni)) duplicadosPorDNI.set(al.dni, []);
+                duplicadosPorDNI.get(al.dni).push(al);
+            }
+        });
+        alumnos.forEach(al => {
+            const key = `${al.apellido.toLowerCase()}|${al.nombre.toLowerCase()}`;
+            if (!duplicadosPorNombre.has(key)) duplicadosPorNombre.set(key, []);
+            duplicadosPorNombre.get(key).push(al);
+        });
+
+        duplicadosPorDNI.forEach((grupo, dni) => {
+            if (grupo.length > 1) {
+                duplicados.push({ tipo: "DNI", valor: dni, alumnos: grupo });
+            }
+        });
+        duplicadosPorNombre.forEach((grupo, key) => {
+            if (grupo.length > 1) {
+                const [apellido, nombre] = key.split('|');
+                duplicados.push({ tipo: "Nombre completo", valor: `${apellido} ${nombre}`, alumnos: grupo });
+            }
+        });
+
+        const modal = document.getElementById('modalDuplicados');
+        const contenedor = document.getElementById('duplicadosLista');
+        if (duplicados.length === 0) {
+            contenedor.innerHTML = '<div class="help-text" style="text-align:center; padding:1rem;">✅ No se encontraron alumnos duplicados en la matrícula.</div>';
+        } else {
+            let html = '';
+            duplicados.forEach((dup, idx) => {
+                html += `<div class="duplicado-grupo" data-grupo-index="${idx}">`;
+                html += `<h4>📌 Duplicado por ${dup.tipo}: <strong>${escapeHtml(dup.valor)}</strong></h4>`;
+                html += `<ul class="duplicado-lista">`;
+                dup.alumnos.forEach(al => {
+                    html += `<li><strong>${escapeHtml(al.apellido)} ${escapeHtml(al.nombre)}</strong> (DNI: ${escapeHtml(al.dni || '—')}) - Pabellón: ${escapeHtml(al.pabellon)} - ID: ${al.id}</li>`;
+                });
+                html += `</ul>`;
+                html += `<button class="btn-eliminar-grupo" onclick="eliminarGrupoDuplicados(${idx})">🗑️ Borrar duplicados de este grupo (dejar solo uno)</button>`;
+                html += `</div>`;
+            });
+            contenedor.innerHTML = html;
+            window.gruposDuplicadosTemp = duplicados;
+        }
+        modal.classList.add('active');
+    }
+
+    window.eliminarGrupoDuplicados = function(grupoIndex) {
+        const grupos = window.gruposDuplicadosTemp;
+        if (!grupos || !grupos[grupoIndex]) return;
+        const grupo = grupos[grupoIndex];
+        const alumnosAEliminar = grupo.alumnos.slice(1);
+        if (alumnosAEliminar.length === 0) return;
+        
+        if (!confirm(`⚠️ ¿Está seguro? Se eliminarán ${alumnosAEliminar.length} alumno(s) duplicado(s) del grupo "${grupo.tipo}: ${grupo.valor}". Se conservará solo uno.`)) return;
+        
+        const idsAEliminar = alumnosAEliminar.map(al => al.id);
+        globalData.alumnos = globalData.alumnos.filter(al => !idsAEliminar.includes(al.id));
+        globalData.materias.forEach(materia => {
+            materia.alumnos = materia.alumnos.filter(al => !idsAEliminar.includes(al.id));
+        });
+        
+        guardarLocal();
+        renderListaGeneral();
+        if (currentMateriaId) renderTablaAsistencia();
+        renderTrabajadores();
+        mostrarToast(`✅ Se eliminaron ${alumnosAEliminar.length} duplicado(s).`);
+        document.getElementById('modalDuplicados').classList.remove('active');
+        setTimeout(() => buscarDuplicados(), 300);
+    };
+
+    // ==================== EVENT LISTENERS ====================
+    document.getElementById('searchAlumno').addEventListener('input', (e) => { searchAsistencia = e.target.value; renderTablaAsistencia(); });
+    document.getElementById('orderAsistencia').addEventListener('change', (e) => { currentOrdenAsistencia = e.target.value; renderTablaAsistencia(); });
+    document.getElementById('searchGeneral').addEventListener('input', (e) => { searchGeneral = e.target.value; renderListaGeneral(); });
+    document.getElementById('orderGeneral').addEventListener('change', (e) => { currentOrdenGeneral = e.target.value; renderListaGeneral(); });
+    document.getElementById('estMateria').addEventListener('change', () => { generarEstadisticas(); });
+    document.getElementById('generarEstadisticasBtn').onclick = generarEstadisticas;
+    document.getElementById('btnNuevaMateria').onclick = () => { if (!adminMode) return; document.getElementById('editMateriaId').value = ''; document.getElementById('modalMateriaTitle').innerText = 'Nueva Materia'; document.getElementById('nuevaMateriaNombre').value = ''; document.querySelectorAll('#diasCheckboxGroup input').forEach(cb => cb.checked = false); document.getElementById('nuevaMateriaHoraInicio').value = ''; document.getElementById('nuevaMateriaHoraFin').value = ''; document.getElementById('modalNuevaMateria').classList.add('active'); };
+    document.getElementById('closeModalBtn').onclick = () => document.getElementById('modalNuevaMateria').classList.remove('active');
+    document.getElementById('cancelarNuevaMateria').onclick = () => document.getElementById('modalNuevaMateria').classList.remove('active');
+    document.getElementById('confirmarNuevaMateria').onclick = () => { if (!adminMode) return; const nombre = document.getElementById('nuevaMateriaNombre').value.trim(); const dias = Array.from(document.querySelectorAll('#diasCheckboxGroup input:checked')).map(cb => cb.value); const horaInicio = document.getElementById('nuevaMateriaHoraInicio').value; const horaFin = document.getElementById('nuevaMateriaHoraFin').value; if (!nombre) return alert('El nombre es obligatorio'); const editId = document.getElementById('editMateriaId').value; if (editId) crearMateria(nombre, dias, horaInicio, horaFin, parseInt(editId)); else crearMateria(nombre, dias, horaInicio, horaFin); document.getElementById('modalNuevaMateria').classList.remove('active'); };
+    document.getElementById('guardarAlumno').onclick = () => { if (!adminMode) return; const a = document.getElementById('alumnoApellido').value.trim(); const n = document.getElementById('alumnoNombre').value.trim(); const d = document.getElementById('alumnoDNI').value.trim(); const p = document.getElementById('alumnoPabellon').value.trim(); const fi = document.getElementById('alumnoFechaIngreso').value; const fv = document.getElementById('alumnoFechaVencimiento').value; matricularAlumnoManual(a, n, d, p, fi, fv); document.getElementById('alumnoApellido').value = ''; document.getElementById('alumnoNombre').value = ''; document.getElementById('alumnoDNI').value = ''; document.getElementById('alumnoPabellon').value = ''; document.getElementById('alumnoFechaIngreso').value = new Date().toISOString().slice(0,10); let venc = new Date(); venc.setFullYear(venc.getFullYear()+1); document.getElementById('alumnoFechaVencimiento').value = venc.toISOString().slice(0,10); };
+    document.getElementById('agregarFechaBtn').onclick = () => { 
+        if (!adminMode) {
+            mostrarToast("Debe estar en modo administrador", true);
+            return;
+        }
+        const fecha = document.getElementById('nuevaFecha').value.trim(); 
+        if (fecha) {
+            agregarFecha(fecha);
+        } else {
+            mostrarToast("Ingrese una fecha", true);
+        }
+        document.getElementById('nuevaFecha').value = ''; 
+    };
+    document.getElementById('eliminarFechaBtn').onclick = () => { if (!adminMode) return; const materia = getCurrentMateria(); if (!materia || !materia.fechas || materia.fechas.length === 0) return alert('No hay fechas'); const idx = prompt(`Fechas disponibles:\n${materia.fechas.map((f,i)=>`${i+1}. ${f}`).join('\n')}\nNúmero a eliminar:`); if (idx && !isNaN(idx) && idx>=1 && idx<=materia.fechas.length) { materia.fechas.splice(idx-1,1); guardarLocal(); renderFechas(); renderTablaAsistencia(); mostrarToast('Fecha eliminada'); } };
+    document.getElementById('btnExportarExcel').onclick = exportarExcel;
+    document.getElementById('btnImportarExcel').onclick = () => { if (!adminMode) return; document.getElementById('fileExcel').click(); };
+    document.getElementById('fileExcel').onchange = (e) => { if(e.target.files[0]) importarExcel(e.target.files[0]); };
+    document.getElementById('btnResetear').onclick = resetearTodo;
+    document.getElementById('btnLogoutAdmin').onclick = () => disableAdminMode();
+    document.getElementById('btnMatricular').onclick = () => { if (!adminMode) return; if (!getCurrentMateria()) return alert('Seleccione una materia'); document.getElementById('formMatricula').style.display = 'block'; };
+    document.getElementById('btnSyncNow').onclick = syncNow;
+    document.getElementById('btnAgregarTrabajador').onclick = () => abrirModalTrabajador();
+    document.getElementById('guardarTrabajadorBtn').onclick = guardarTrabajador;
+    document.getElementById('closeTrabajadorModalBtn').onclick = () => document.getElementById('modalTrabajador').classList.remove('active');
+    document.getElementById('cancelarTrabajadorBtn').onclick = () => document.getElementById('modalTrabajador').classList.remove('active');
+    document.getElementById('btnAgregarAlumnoGlobal').onclick = () => {
+        if (!adminMode) return;
+        document.getElementById('globalAlumnoApellido').value = '';
+        document.getElementById('globalAlumnoNombre').value = '';
+        document.getElementById('globalAlumnoDNI').value = '';
+        document.getElementById('globalAlumnoPabellon').value = '';
+        const hoy = new Date().toISOString().slice(0,10);
+        let venc = new Date(); venc.setFullYear(venc.getFullYear()+1);
+        document.getElementById('globalAlumnoFechaIngreso').value = hoy;
+        document.getElementById('globalAlumnoFechaVencimiento').value = venc.toISOString().slice(0,10);
+        document.getElementById('modalAgregarAlumnoGlobal').classList.add('active');
+    };
+    document.getElementById('guardarAlumnoGlobalBtn').onclick = () => {
+        const apellido = document.getElementById('globalAlumnoApellido').value.trim();
+        const nombre = document.getElementById('globalAlumnoNombre').value.trim();
+        const dni = document.getElementById('globalAlumnoDNI').value.trim();
+        const pabellon = document.getElementById('globalAlumnoPabellon').value.trim();
+        const fechaIngreso = document.getElementById('globalAlumnoFechaIngreso').value;
+        const fechaVenc = document.getElementById('globalAlumnoFechaVencimiento').value;
+        agregarAlumnoGlobal(apellido, nombre, dni, pabellon, fechaIngreso, fechaVenc);
+        document.getElementById('modalAgregarAlumnoGlobal').classList.remove('active');
+    };
+    document.getElementById('closeAgregarAlumnoModalBtn').onclick = () => document.getElementById('modalAgregarAlumnoGlobal').classList.remove('active');
+    document.getElementById('cancelarAlumnoGlobalBtn').onclick = () => document.getElementById('modalAgregarAlumnoGlobal').classList.remove('active');
+    document.getElementById('closeAsignarModalBtn').onclick = () => document.getElementById('modalAsignarAMateria').classList.remove('active');
+    document.getElementById('confirmarAsignarBtn').onclick = () => {
+        const modal = document.getElementById('modalAsignarAMateria');
+        const alumnoId = modal.getAttribute('data-alumno-id');
+        const materiaId = document.getElementById('selectMateriaAsignar').value;
+        if (!materiaId) {
+            mostrarToast("Seleccione una materia", true);
+            return;
+        }
+        asignarAlumnoAMateria(alumnoId, parseInt(materiaId));
+        modal.classList.remove('active');
+    };
+    document.getElementById('btnBuscarDuplicados').onclick = buscarDuplicados;
+    document.getElementById('closeDuplicadosModalBtn').onclick = () => document.getElementById('modalDuplicados').classList.remove('active');
+    document.getElementById('cerrarDuplicadosBtn').onclick = () => document.getElementById('modalDuplicados').classList.remove('active');
+    window.onclick = function(e) { if (e.target.classList.contains('modal')) e.target.classList.remove('active'); };
+    setInterval(() => { document.getElementById('clock').innerText = new Date().toLocaleString('es-ES'); }, 1000);
+    
+    document.getElementById('hamburgerBtn').onclick = (e) => {
+        e.stopPropagation();
+        toggleSidebar();
+    };
+    loadSidebarState();
+
+    document.addEventListener('click', function(e) { 
+        const sidebar = document.getElementById('sidebar'); 
+        const hamburger = document.getElementById('hamburgerBtn'); 
+        if (window.innerWidth <= 768 && !sidebar.classList.contains('closed') && !sidebar.contains(e.target) && e.target !== hamburger && !hamburger.contains(e.target)) { 
+            sidebar.classList.add('closed');
+            localStorage.setItem('sidebarClosed', 'true');
+        } 
+    });
+    
+    async function iniciar() { 
+        adminMode = false; 
+        localStorage.removeItem('adminMode'); 
+        const local = localStorage.getItem('cpu_data'); 
+        if (local) { 
+            try { globalData = JSON.parse(local); } catch(e) {} 
+        } 
+        if (!globalData.trabajadores) globalData.trabajadores = [];
+        if (!globalData.alumnos) globalData.alumnos = [];
+        if (!globalData.materias) globalData.materias = [];
+        
+        globalData.trabajadores.forEach(t => {
+            if (!globalData.alumnos.some(a => a.id === t.id)) {
+                globalData.alumnos.push(trabajadorToAlumno(t));
+            }
+        });
+        globalData.materias.forEach(materia => {
+            globalData.trabajadores.forEach(t => {
+                if (!materia.alumnos.some(a => a.id === t.id)) {
+                    materia.alumnos.push({
+                        ...trabajadorToAlumno(t),
+                        asist: {},
+                        observaciones: ''
+                    });
+                }
+            });
+        });
+        
+        await cargarDesdeFirestore();
+        
+        setupAdminToggle(); 
+        renderizarSegunRol(); 
+        renderSidebar(); 
+        if (currentMateriaId) seleccionarMateria(currentMateriaId); 
+        renderListaGeneral(); 
+        renderTrabajadores();
+        document.getElementById('alumnoFechaIngreso').value = new Date().toISOString().slice(0,10); 
+        let venc = new Date(); venc.setFullYear(venc.getFullYear()+1); 
+        document.getElementById('alumnoFechaVencimiento').value = venc.toISOString().slice(0,10); 
+        if (globalData.materias.length === 0) { 
+            document.getElementById('estadisticasResumen').innerHTML = '<div class="help-text">No hay datos para mostrar.</div>'; 
+            if (chartInstance) chartInstance.destroy(); 
+        } 
+        lastSyncTime = new Date();
+        updateSyncStatus(true, false);
+    }
+    iniciar();
+    
+    function escapeHtml(str) { return String(str).replace(/[&<>]/g, function(m) { if(m==='&') return '&amp;'; if(m==='<') return '&lt;'; if(m==='>') return '&gt;'; return m; }); }
+</script>
+</body>
+</html>
